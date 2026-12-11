@@ -2,10 +2,9 @@
 #
 # The policy has no built-in defaults: every list must be set explicitly.
 # This file is a starting point. It rejects SHA-1 signatures, RSA keys
-# smaller than 2048 bits, P-224 curves and DSA.
+# smaller than 4096 bits, ECDSA curves smaller than P-384 and DSA.
 allowedKeyAlgorithms:
   - rsa
-  - ecdsa-p256
   - ecdsa-p384
   - ecdsa-p521
   - ed25519
@@ -13,7 +12,7 @@ allowedKeyAlgorithms:
   - ml-dsa-65
   - ml-dsa-87
 
-minimumRsaKeySize: 2048
+minimumRsaKeySize: 4096
 
 allowedSignatureAlgorithms:
   - rsa-pkcs1-sha256
@@ -22,7 +21,6 @@ allowedSignatureAlgorithms:
   - rsa-pss-sha256
   - rsa-pss-sha384
   - rsa-pss-sha512
-  - ecdsa-sha256
   - ecdsa-sha384
   - ecdsa-sha512
   - ed25519

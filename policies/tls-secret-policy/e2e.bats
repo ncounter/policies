@@ -44,8 +44,8 @@
 
   [ "$status" -eq 0 ]
   [ $(expr "$output" : '.*"allowed":false.*') -ne 0 ]
-  [ $(expr "$output" : '.*tls.crt: key algorithm ecdsa-p256 is not allowed.*') -ne 0 ]
-  [ $(expr "$output" : '.*tls.crt: signature algorithm ecdsa-sha256 is not allowed.*') -ne 0 ]
+  [ $(expr "$output" : '.*tls.crt: key algorithm ecdsa-p384 is not allowed.*') -ne 0 ]
+  [ $(expr "$output" : '.*tls.crt: signature algorithm ecdsa-sha384 is not allowed.*') -ne 0 ]
 }
 
 @test "reject a TLS Secret with an RSA key smaller than the minimum" {
