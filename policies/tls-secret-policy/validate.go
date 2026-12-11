@@ -1,0 +1,124 @@
+package main
+
+import (
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	kubewarden "github.com/kubewarden/policy-sdk-go"
+	kubewardenProtocol "github.com/kubewarden/policy-sdk-go/protocol"
+)
+
+const (
+	typeTLS        = "kubernetes.io/tls"
+	tlsCertDataKey = "tls.crt"
+	pemCertificate = "CERTIFICATE"
+)
+
+// Secret is the subset of the Kubernetes Secret used by the policy. The
+// private key and the CA bundle are intentionally not decoded.
+type Secret struct {
+	Type string            `json:"type"`
+	Data map[string][]byte `json:"data"`
+}
+
+func validate(input []byte) ([]byte, error) {
+	validationRequest := kubewardenProtocol.ValidationRequest{}
+
+	err := json.Unmarshal(input, &validationRequest)
+	if err != nil {
+		return kubewarden.RejectRequest(
+			kubewarden.Message(fmt.Sprintf("Error deserializing validation request: %v", err)),
+			kubewarden.Code(http.StatusBadRequest))
+	}
+
+	settings, err := parseSettings(validationRequest.Settings)
+	if err == nil {
+		err = settings.Validate()
+	}
+
+	if err != nil {
+		return kubewarden.RejectRequest(
+			kubewarden.Message(fmt.Sprintf("Invalid settings: %v", err)),
+			kubewarden.Code(http.StatusInternalServerError))
+	}
+
+	return validateAdmissionRequest(settings, validationRequest.Request)
+}
+
+func validateAdmissionRequest(
+	settings Settings,
+	request kubewardenProtocol.KubernetesAdmissionRequest,
+) ([]byte, error) {
+	if len(request.Object) == 0 {
+		return kubewarden.AcceptRequest()
+	}
+
+	var secret Secret
+
+	err := json.Unmarshal(request.Object, &secret)
+	if err != nil {
+		return kubewarden.RejectRequest(
+			kubewarden.Message(fmt.Sprintf("Error deserializing the Secret: %v", err)),
+			kubewarden.Code(http.StatusBadRequest))
+	}
+
+	if secret.Type != typeTLS {
+		return kubewarden.AcceptRequest()
+	}
+
+	violations := checkTLSSecret(settings, secret)
+	if len(violations) > 0 {
+		return kubewarden.RejectRequest(
+			kubewarden.Message(strings.Join(violations, "; ")),
+			kubewarden.Code(http.StatusForbidden))
+	}
+
+	return kubewarden.AcceptRequest()
+}
+
+// checkTLSSecret returns the list of problems found in the leaf certificate
+// of the Secret. Only the leaf certificate, the first one of `tls.crt`, is
+// inspected: the other certificates of the chain are chosen by the issuer and
+// are not under the control of the owner of the Secret.
+func checkTLSSecret(settings Settings, secret Secret) []string {
+	leaf, err := parseLeafCertificate(secret.Data[tlsCertDataKey])
+	if err != nil {
+		return []string{tlsCertDataKey + ": " + err.Error()}
+	}
+
+	return checkLeafCertificate(settings, leaf)
+}
+
+func parseLeafCertificate(data []byte) (*x509.Certificate, error) {
+	if len(data) == 0 {
+		return nil, errors.New("missing or empty, a leaf certificate is required")
+	}
+
+	block, _ := pem.Decode(data)
+	if block == nil {
+		return nil, errors.New("cannot find a PEM block in the leaf certificate")
+	}
+
+	if block.Type != pemCertificate {
+		return nil, fmt.Errorf("the first PEM block has type %q, expected %q", block.Type, pemCertificate)
+	}
+
+	certificate, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return nil, fmt.Errorf("cannot parse the leaf certificate: %w", err)
+	}
+
+	return certificate, nil
+}
+
+// checkLeafCertificate returns the violations of the settings found in the
+// leaf certificate. The checks of the key and signature algorithms against the
+// allowlists are not implemented yet.
+func checkLeafCertificate(_ Settings, _ *x509.Certificate) []string {
+	return nil
+}
