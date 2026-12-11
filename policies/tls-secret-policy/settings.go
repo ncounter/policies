@@ -10,7 +10,15 @@ import (
 	kubewarden "github.com/kubewarden/policy-sdk-go"
 )
 
-const keyAlgorithmRSA = "rsa"
+const (
+	keyAlgorithmRSA = "rsa"
+
+	// These names are used both as key and as signature algorithms.
+	algorithmEd25519 = "ed25519"
+	algorithmMLDSA44 = "ml-dsa-44"
+	algorithmMLDSA65 = "ml-dsa-65"
+	algorithmMLDSA87 = "ml-dsa-87"
+)
 
 // Settings defines the settings of the policy.
 type Settings struct {
@@ -28,10 +36,10 @@ func knownKeyAlgorithms() []string {
 		"ecdsa-p256",
 		"ecdsa-p384",
 		"ecdsa-p521",
-		"ed25519",
-		"ml-dsa-44",
-		"ml-dsa-65",
-		"ml-dsa-87",
+		algorithmEd25519,
+		algorithmMLDSA44,
+		algorithmMLDSA65,
+		algorithmMLDSA87,
 	}
 }
 
@@ -51,10 +59,10 @@ func knownSignatureAlgorithms() []string {
 		"ecdsa-sha256",
 		"ecdsa-sha384",
 		"ecdsa-sha512",
-		"ed25519",
-		"ml-dsa-44",
-		"ml-dsa-65",
-		"ml-dsa-87",
+		algorithmEd25519,
+		algorithmMLDSA44,
+		algorithmMLDSA65,
+		algorithmMLDSA87,
 	}
 }
 

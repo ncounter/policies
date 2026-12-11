@@ -35,6 +35,42 @@
   [ $(expr "$output" : '.*tls.crt: cannot find a PEM block.*') -ne 0 ]
 }
 
+@test "reject a TLS Secret whose key and signature algorithms are not allowed" {
+  run kwctl run annotated-policy.wasm \
+    -r test_data/secret-tls-valid.json \
+    --settings-path test_data/settings-strict.yml
+
+  echo "output = ${output}"
+
+  [ "$status" -eq 0 ]
+  [ $(expr "$output" : '.*"allowed":false.*') -ne 0 ]
+  [ $(expr "$output" : '.*tls.crt: key algorithm ecdsa-p256 is not allowed.*') -ne 0 ]
+  [ $(expr "$output" : '.*tls.crt: signature algorithm ecdsa-sha256 is not allowed.*') -ne 0 ]
+}
+
+@test "reject a TLS Secret with an RSA key smaller than the minimum" {
+  run kwctl run annotated-policy.wasm \
+    -r test_data/secret-tls-rsa2048.json \
+    --settings-path test_data/settings-rsa-3072.yml
+
+  echo "output = ${output}"
+
+  [ "$status" -eq 0 ]
+  [ $(expr "$output" : '.*"allowed":false.*') -ne 0 ]
+  [ $(expr "$output" : '.*tls.crt: RSA key size is 2048 bits, the minimum is 3072 bits.*') -ne 0 ]
+}
+
+@test "accept a TLS Secret with an RSA key of the minimum size" {
+  run kwctl run annotated-policy.wasm \
+    -r test_data/secret-tls-rsa2048.json \
+    --settings-path test_data/settings-rsa-2048.yml
+
+  echo "output = ${output}"
+
+  [ "$status" -eq 0 ]
+  [ $(expr "$output" : '.*"allowed":true.*') -ne 0 ]
+}
+
 @test "reject settings without any allowed algorithm" {
   run kwctl run annotated-policy.wasm \
     -r test_data/secret-tls-valid.json \

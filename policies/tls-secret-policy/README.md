@@ -3,10 +3,8 @@
 
 # Kubewarden policy tls-secret-policy
 
-> **WARNING:** this policy is under development. At the moment it only checks
-> that the `tls.crt` entry of a TLS Secret contains a valid leaf certificate.
-> The checks of the key and signature algorithms against the allowlists are
-> not implemented yet, so the policy does not reject weak algorithms.
+> **NOTE:** this policy is under development and its settings can still
+> change. For now it only checks the leaf certificate of the Secret.
 
 This policy inspects Secrets of type `kubernetes.io/tls` and is meant to reject
 the ones whose certificate uses weak cryptographic algorithms.
@@ -24,9 +22,30 @@ as a [WASI policy](https://docs.kubewarden.io/tutorials/writing-policies/wasi/in
   the owner of the Secret.
 - `tls.key` and `ca.crt` are never read.
 
-A TLS Secret is rejected when `tls.crt` is missing or empty, when its first
-PEM block is not a certificate, or when the certificate cannot be parsed.
-Rejection messages never contain Secret data.
+A TLS Secret is rejected when:
+
+- `tls.crt` is missing or empty, its first PEM block is not a certificate, or
+  the certificate cannot be parsed;
+- the algorithm of the public key of the leaf certificate is not in
+  `allowedKeyAlgorithms`;
+- the key is an RSA key smaller than `minimumRsaKeySize`;
+- the algorithm used to sign the leaf certificate is not in
+  `allowedSignatureAlgorithms`.
+
+The key and the signature algorithms are independent: for example, a certificate
+with an RSA key can be signed by an issuer that uses ECDSA. The policy reports
+all the violations at once. Algorithms that the policy cannot identify, for
+example X25519 keys or post-quantum algorithms other than ML-DSA, are always
+rejected, and the message shows their OID. DSA keys and signatures, and MD2 and
+MD5 signatures, are always rejected too.
+
+Rejection messages never contain Secret data. Examples:
+
+```text
+tls.crt: key algorithm ecdsa-p256 is not allowed; tls.crt: signature algorithm ecdsa-sha256 is not allowed
+tls.crt: RSA key size is 2048 bits, the minimum is 3072 bits
+tls.crt: key algorithm unknown (OID 1.3.101.110) is not allowed
+```
 
 The policy does not check the trust chain, the expiration or revocation of the
 certificate, nor whether the private key matches the certificate. Compliance

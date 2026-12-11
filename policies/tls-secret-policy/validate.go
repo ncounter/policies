@@ -1,12 +1,14 @@
 package main
 
 import (
+	"crypto/rsa"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	kubewarden "github.com/kubewarden/policy-sdk-go"
@@ -91,7 +93,12 @@ func checkTLSSecret(settings Settings, secret Secret) []string {
 		return []string{tlsCertDataKey + ": " + err.Error()}
 	}
 
-	return checkLeafCertificate(settings, leaf)
+	violations := checkLeafCertificate(settings, leaf)
+	for index, violation := range violations {
+		violations[index] = tlsCertDataKey + ": " + violation
+	}
+
+	return violations
 }
 
 func parseLeafCertificate(data []byte) (*x509.Certificate, error) {
@@ -117,8 +124,29 @@ func parseLeafCertificate(data []byte) (*x509.Certificate, error) {
 }
 
 // checkLeafCertificate returns the violations of the settings found in the
-// leaf certificate. The checks of the key and signature algorithms against the
-// allowlists are not implemented yet.
-func checkLeafCertificate(_ Settings, _ *x509.Certificate) []string {
-	return nil
+// leaf certificate: its key algorithm and its signature algorithm are checked
+// against the allowlists. All the violations are returned, not only the first
+// one.
+func checkLeafCertificate(settings Settings, leaf *x509.Certificate) []string {
+	var violations []string
+
+	key := keyAlgorithm(leaf)
+
+	switch {
+	case !slices.Contains(settings.AllowedKeyAlgorithms, key):
+		violations = append(violations, fmt.Sprintf("key algorithm %s is not allowed", key))
+	case key == keyAlgorithmRSA:
+		publicKey, ok := leaf.PublicKey.(*rsa.PublicKey)
+		if ok && publicKey.N.BitLen() < settings.MinimumRsaKeySize {
+			violations = append(violations, fmt.Sprintf("RSA key size is %d bits, the minimum is %d bits",
+				publicKey.N.BitLen(), settings.MinimumRsaKeySize))
+		}
+	}
+
+	signature := signatureAlgorithm(leaf)
+	if !slices.Contains(settings.AllowedSignatureAlgorithms, signature) {
+		violations = append(violations, fmt.Sprintf("signature algorithm %s is not allowed", signature))
+	}
+
+	return violations
 }

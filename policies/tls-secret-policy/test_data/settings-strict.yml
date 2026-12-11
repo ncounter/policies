@@ -1,0 +1,4 @@
+allowedKeyAlgorithms:
+  - ecdsa-p384
+allowedSignatureAlgorithms:
+  - ecdsa-sha384
